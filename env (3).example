@@ -1,0 +1,4 @@
+DATABASE_URL="postgresql://USER:PASSWORD@HOST/neondb?sslmode=require"
+ANTHROPIC_API_KEY="sk-ant-..."
+ANTHROPIC_MODEL="claude-sonnet-5-5"
+REPLY_TOKEN="make-up-a-long-random-string-here"
