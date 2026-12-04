@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Circuit Echo</title>
+<style>
+  :root { --bg:#0e1013; --card:#171a1f; --line:#262a31; --text:#e8eaed; --muted:#8b919a; --accent:#5b9cff; --danger:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+  .tabs { display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+  .tab { background:var(--card); border:1px solid var(--line); color:var(--muted); padding:8px 14px; border-radius:8px; cursor:pointer; font-size:14px; }
+  .tab.on { color:var(--text); border-color:var(--accent); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, textarea, select { width:100%; background:#0b0d10; border:1px solid var(--line); color:var(--text); border-radius:8px; padding:10px; font:inherit; font-size:14px; }
+  textarea { min-height: 70px; resize: vertical; }
+  button.go { margin-top:12px; background:var(--accent); color:#fff; border:0; padding:10px 16px; border-radius:8px; cursor:pointer; font-size:14px; }
+  button.del { background:none; border:0; color:var(--danger); cursor:pointer; font-size:13px; }
+  .item { border-top:1px solid var(--line); padding:10px 0; display:flex; justify-content:space-between; gap:12px; font-size:14px; }
+  .item:first-child { border-top:0; }
+  .tag { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  .draft { background:#0b0d10; border:1px solid var(--line); border-radius:8px; padding:12px; margin-top:10px; cursor:pointer; white-space:pre-wrap; }
+  .draft:hover { border-color: var(--accent); }
+  .hidden { display:none; }
+  .muted { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Circuit Echo</h1>
+  <div class="sub">Your voice, your facts, your people. Texts and Gmail both draft from here.</div>
+
+  <div class="card" id="tokenCard">
+    <label>Your REPLY_TOKEN (saved in this browser only)</label>
+    <input id="token" type="password" placeholder="paste token" />
+    <button class="go" onclick="saveToken()">Save</button>
+  </div>
+
+  <div class="tabs">
+    <div class="tab on" data-tab="try">Try it</div>
+    <div class="tab" data-tab="voice">Voice samples</div>
+    <div class="tab" data-tab="facts">Facts</div>
+    <div class="tab" data-tab="people">People</div>
+  </div>
+
+  <!-- TRY IT -->
+  <section id="try">
+    <div class="card">
+      <label>Channel</label>
+      <select id="tChannel"><option value="text">Text</option><option value="email">Email</option><option value="etsy">Etsy (TWP Studio)</option></select>
+      <label>Their message</label>
+      <textarea id="tThread"></textarea>
+      <label>What you want to say (optional)</label>
+      <input id="tGist" placeholder="e.g. yes but after 6" />
+      <label>Who (optional, must match a name in People)</label>
+      <input id="tPerson" />
+      <button class="go" onclick="tryDraft()">Draft</button>
+      <div id="tOut"></div>
+    </div>
+  </section>
+
+  <!-- VOICE -->
+  <section id="voice" class="hidden">
+    <div class="card">
+      <div class="muted">Paste real messages you sent. 15 to 30 per channel is the sweet spot. Their message is optional but helps.</div>
+      <label>Channel</label>
+      <select id="vChannel"><option value="text">Text</option><option value="email">Email</option><option value="etsy">Etsy (TWP Studio)</option></select>
+      <label>Their message (optional)</label>
+      <textarea id="vTheirs"></textarea>
+      <label>What you actually sent</label>
+      <textarea id="vMine"></textarea>
+      <button class="go" onclick="addSample()">Add sample</button>
+    </div>
+    <div class="card" id="vList"></div>
+  </section>
+
+  <!-- FACTS -->
+  <section id="facts" class="hidden">
+    <div class="card">
+      <div class="muted">Things a draft might need: prices, policies, turnaround, availability.</div>
+      <label>Use for</label>
+      <select id="fChannel"><option value="all">All channels</option><option value="text">Text</option><option value="email">Email</option><option value="etsy">Etsy</option></select>
+      <label>Title</label>
+      <input id="fTitle" placeholder="e.g. Canvas turnaround" />
+      <label>Details</label>
+      <textarea id="fBody"></textarea>
+      <button class="go" onclick="addFact()">Add fact</button>
+    </div>
+    <div class="card" id="fList"></div>
+  </section>
+
+  <!-- PEOPLE -->
+  <section id="people" class="hidden">
+    <div class="card">
+      <div class="muted">Short notes on people you reply to a lot. Type the same name in the shortcut to use it.</div>
+      <label>Name</label>
+      <input id="pName" placeholder="e.g. mom" />
+      <label>Notes</label>
+      <textarea id="pNotes" placeholder="e.g. my mom, I keep it sweet and short, she likes updates on baseball"></textarea>
+      <button class="go" onclick="addPerson()">Save person</button>
+    </div>
+    <div class="card" id="pList"></div>
+  </section>
+</div>
+
+<script>
+  let token = '';
+  try { token = localStorage.getItem('replyToken') || ''; } catch (e) {}
+  document.getElementById('token').value = token;
+
+  function saveToken() {
+    token = document.getElementById('token').value.trim();
+    try { localStorage.setItem('replyToken', token); } catch (e) {}
+    loadAll();
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch('/api' + path, {
+      ...opts,
+      headers: { 'Content-Type': 'application/json', 'X-Reply-Token': token },
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(data.error || 'Something went wrong'); throw new Error(data.error); }
+    return data;
+  }
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+
+  document.querySelectorAll('.tab').forEach((t) => t.onclick = () => {
+    document.querySelectorAll('.tab').forEach((x) => x.classList.remove('on'));
+    t.classList.add('on');
+    ['try','voice','facts','people'].forEach((id) => document.getElementById(id).classList.toggle('hidden', id !== t.dataset.tab));
+  });
+
+  async function tryDraft() {
+    const out = document.getElementById('tOut');
+    out.innerHTML = '<div class="muted" style="margin-top:10px">Drafting...</div>';
+    const { drafts } = await api('/draft', { method: 'POST', body: {
+      channel: tChannel.value, thread: tThread.value, gist: tGist.value, person: tPerson.value,
+    }});
+    out.innerHTML = drafts.map((d) => `<div class="draft" title="Click to copy">${esc(d)}</div>`).join('');
+    out.querySelectorAll('.draft').forEach((el) => el.onclick = () => navigator.clipboard.writeText(el.textContent));
+  }
+
+  async function addSample() {
+    await api('/samples', { method: 'POST', body: { channel: vChannel.value, their_message: vTheirs.value, my_reply: vMine.value } });
+    vTheirs.value = ''; vMine.value = ''; loadSamples();
+  }
+  async function addFact() {
+    await api('/facts', { method: 'POST', body: { channel: fChannel.value, title: fTitle.value, body: fBody.value } });
+    fTitle.value = ''; fBody.value = ''; loadFacts();
+  }
+  async function addPerson() {
+    await api('/people', { method: 'POST', body: { name: pName.value, notes: pNotes.value } });
+    pName.value = ''; pNotes.value = ''; loadPeople();
+  }
+  async function del(kind, id) { await api(`/${kind}/${id}`, { method: 'DELETE' }); loadAll(); }
+
+  async function loadSamples() {
+    const rows = await api('/samples');
+    vList.innerHTML = rows.length ? rows.map((r) => `<div class="item"><div><div class="tag">${r.channel} · ${r.source}</div>${r.their_message ? `<div class="muted">They: ${esc(r.their_message)}</div>` : ''}<div>${esc(r.my_reply)}</div></div><button class="del" onclick="del('samples',${r.id})">Delete</button></div>`).join('') : '<div class="muted">No samples yet.</div>';
+  }
+  async function loadFacts() {
+    const rows = await api('/facts');
+    fList.innerHTML = rows.length ? rows.map((r) => `<div class="item"><div><div class="tag">${r.channel}</div><b>${esc(r.title)}</b><div>${esc(r.body)}</div></div><button class="del" onclick="del('facts',${r.id})">Delete</button></div>`).join('') : '<div class="muted">No facts yet.</div>';
+  }
+  async function loadPeople() {
+    const rows = await api('/people');
+    pList.innerHTML = rows.length ? rows.map((r) => `<div class="item"><div><b>${esc(r.name)}</b><div>${esc(r.notes)}</div></div><button class="del" onclick="del('people',${r.id})">Delete</button></div>`).join('') : '<div class="muted">No people yet.</div>';
+  }
+  function loadAll() { if (token) { loadSamples(); loadFacts(); loadPeople(); } }
+  loadAll();
+</script>
+</body>
+</html>
